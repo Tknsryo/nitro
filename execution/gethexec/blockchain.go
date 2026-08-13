@@ -11,6 +11,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core"
+	"github.com/ethereum/go-ethereum/core/history"
 	"github.com/ethereum/go-ethereum/core/rawdb"
 	"github.com/ethereum/go-ethereum/core/tracing"
 	"github.com/ethereum/go-ethereum/core/vm"
@@ -56,6 +57,9 @@ type CachingConfig struct {
 	EnablePreimages                     bool          `koanf:"enable-preimages"`
 	PathdbMaxDiffLayers                 int           `koanf:"pathdb-max-diff-layers"`
 	StateSizeTracking                   bool          `koanf:"state-size-tracking"`
+	// Chain history pruning configuration
+	ChainHistoryMode  string `koanf:"chain-history-mode"`
+	CustomHistoryTail uint64 `koanf:"custom-history-tail"`
 }
 
 func CachingConfigAddOptions(prefix string, f *pflag.FlagSet) {
@@ -83,6 +87,8 @@ func CachingConfigAddOptions(prefix string, f *pflag.FlagSet) {
 	f.Bool(prefix+".enable-preimages", DefaultCachingConfig.EnablePreimages, "enable recording of preimages")
 	f.Int(prefix+".pathdb-max-diff-layers", DefaultCachingConfig.PathdbMaxDiffLayers, "maximum number of diff layers to keep in pathdb (path state-scheme only)")
 	f.Bool(prefix+".state-size-tracking", DefaultCachingConfig.StateSizeTracking, "enable tracking of state size over time")
+	f.String(prefix+".chain-history-mode", DefaultCachingConfig.ChainHistoryMode, "chain history retention mode: 'all' (keep all), 'postmerge' (keep post-merge), or 'custom' (use custom-tail)")
+	f.Uint64(prefix+".custom-history-tail", DefaultCachingConfig.CustomHistoryTail, "custom tail block number when chain-history-mode is 'custom'")
 }
 
 func GetStateHistory(maxBlockSpeed time.Duration) uint64 {
@@ -114,6 +120,8 @@ var DefaultCachingConfig = CachingConfig{
 	EnablePreimages:                     false,
 	PathdbMaxDiffLayers:                 128,
 	StateSizeTracking:                   false,
+	ChainHistoryMode:                    "all", // "all", "postmerge", or "custom"
+	CustomHistoryTail:                   0,     // only used when ChainHistoryMode is "custom"
 }
 
 func DefaultCacheConfigFor(cachingConfig *CachingConfig) *core.BlockChainConfig {
@@ -124,6 +132,17 @@ func DefaultCacheConfigTrieNoFlushFor(cachingConfig *CachingConfig, trieNoAsyncF
 	baseConf := ethconfig.Defaults
 	if cachingConfig.Archive {
 		baseConf = ethconfig.ArchiveDefaults
+	}
+
+	// Parse chain history mode
+	var historyMode history.HistoryMode
+	switch cachingConfig.ChainHistoryMode {
+	case "postmerge":
+		historyMode = history.KeepPostMerge
+	case "custom":
+		historyMode = history.KeepCustom
+	default:
+		historyMode = history.KeepAll
 	}
 
 	return &core.BlockChainConfig{
@@ -148,6 +167,8 @@ func DefaultCacheConfigTrieNoFlushFor(cachingConfig *CachingConfig, trieNoAsyncF
 		MaxDiffLayers:                      cachingConfig.PathdbMaxDiffLayers,
 		TrieNoAsyncFlush:                   trieNoAsyncFlush,
 		StateSizeTracking:                  cachingConfig.StateSizeTracking,
+		ChainHistoryMode:                   historyMode,
+		CustomHistoryTail:                  cachingConfig.CustomHistoryTail,
 	}
 }
 
