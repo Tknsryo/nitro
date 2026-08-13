@@ -847,7 +847,10 @@ func testCraneliftCompilationAndCache() error {
 
 	// Verify wasm store is initially empty for this module.
 	wasmStore := db.Database().WasmStore()
-	existing := rawdb.ReadActivatedAsm(wasmStore, craneliftTarget, moduleHash)
+	existing, err := rawdb.ReadActivatedAsm(wasmStore, craneliftTarget, moduleHash)
+	if err != nil {
+		return fmt.Errorf("failed to read activated asm: %w", err)
+	}
 	if len(existing) > 0 {
 		return fmt.Errorf("expected empty wasm store, but found %d bytes", len(existing))
 	}
